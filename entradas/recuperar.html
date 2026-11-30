@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<script>/* Base de la carpeta (sirve en /entradas, /entradas/… o /Comandera/entradas/…) */document.write('<base href="' + location.pathname.replace(/(\/entradas)(\/[^/]*)?$/, '$1/') + '">')</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Recuperar mi entrada · SMRHC</title>
+<meta name="description" content="¿Perdiste tu entrada? Recuperala con tu apellido y DNI.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="logo.png">
+<style>
+:root{--navy:#001392;--ink:#16191f;--muted:#6b7280;--line:#d9dbe1;--bg:#f2f2f7;--err:#c0392b;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+.top{background:#fff;padding:calc(env(safe-area-inset-top,0px) + 14px) 22px 14px;display:flex;align-items:center;gap:12px}
+.top img{width:36px;height:36px;object-fit:contain}
+.top b{display:block;font-size:1.25rem;font-weight:600;letter-spacing:-.01em}
+.top small{display:block;color:var(--muted);font-size:.8rem}
+main{flex:1;padding:22px 24px calc(env(safe-area-inset-bottom,0px) + 28px);display:grid;gap:14px;align-content:start}
+h1{margin:0;font-size:1.6rem;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+.note{color:var(--muted);font-size:.9rem;line-height:1.45;margin:0}
+.fld{display:grid;gap:8px}
+.fld label{font-size:.84rem;font-weight:500;color:#3b4250}
+.fld input{border:1px solid var(--line);border-radius:12px;padding:13px 14px;font-size:1rem;background:#fff;width:100%}
+.cta{display:block;width:100%;padding:15px 20px;border:0;border-radius:14px;background:var(--navy);color:#fff;font-weight:600;font-size:1rem;text-align:center;text-decoration:none;cursor:pointer}
+.cta:disabled{opacity:.35}
+.sec{display:block;width:100%;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--navy);font-weight:600;font-size:1rem;cursor:pointer}
+.err{background:#fdecea;color:var(--err);border-radius:10px;padding:10px 12px;font-size:.9rem}
+.res{background:#fff;border-radius:16px;padding:16px;display:grid;gap:10px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.res .id{font-size:1.6rem;font-weight:700;color:var(--navy)}
+.pill{justify-self:start;border-radius:999px;padding:4px 10px;font-size:.8rem;font-weight:600}
+.pill.pagado{background:#eaf7ee;color:#1e7a3c}.pill.pendiente{background:#fff1c8;color:#6b4e00}
+.back{color:var(--navy);font-weight:600;text-decoration:none;font-size:.92rem}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><img src="logo.png" alt=""><span><b>Entradas SMRHC</b><small>Recuperar mi entrada</small></span></div>
+  <main>
+    <h1>¿Perdiste tu entrada?</h1>
+    <p class="note">Poné tu apellido y tu DNI (el de cualquier persona de la compra) y te mostramos el código QR para ver o descargar.</p>
+    <form id="f" class="fld" style="gap:14px" autocomplete="on">
+      <div class="fld"><label for="ap">Apellido</label><input id="ap" autocomplete="family-name" required></div>
+      <div class="fld"><label for="dni">DNI</label><input id="dni" inputmode="numeric" placeholder="Sin puntos" required></div>
+      <button class="cta" id="buscar" type="submit">Buscar mi entrada</button>
+    </form>
+    <div id="out"></div>
+    <a class="back" href="./">← Volver a la compra de entradas</a>
+  </main>
+</div>
+<script src="comun.js"></script>
+<script>
+const out = document.getElementById('out');
+document.getElementById('f').onsubmit = async ev => {
+  ev.preventDefault();
+  const b = document.getElementById('buscar');
+  b.disabled = true; b.textContent = 'Buscando…'; out.innerHTML = '';
+  try {
+    const rs = await rpc('ent_recuperar', { p_apellido: document.getElementById('ap').value, p_dni: document.getElementById('dni').value });
+    out.innerHTML = rs.map((r, i) => `<div class="res"><span class="note">Entrada N°</span><span class="id">${esc(r.codigo)}</span>
+      <span class="pill ${r.estado}">${r.estado === 'pagado' ? '✓ Pago confirmado' : '⏳ Pago en revisión'}</span>
+      <a class="cta" href="${esc(linkEntrada(r.token))}">Ver mi entrada con QR</a>
+      <button class="sec" data-i="${i}">Descargar PDF</button></div>`).join('');
+    out.querySelectorAll('[data-i]').forEach(btn => btn.onclick = async () => {
+      btn.disabled = true; btn.textContent = 'Generando…';
+      try {
+        await cargarScripts(PDF_JS);
+        await EntradaPDF.descargar(await rpc('ent_entrada', { p_token: rs[btn.dataset.i].token }));
+      } catch (e) { alert('No se pudo generar el PDF. Probá de nuevo.'); }
+      btn.disabled = false; btn.textContent = 'Descargar PDF';
+    });
+  } catch (e) {
+    out.innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+  b.disabled = false; b.textContent = 'Buscar mi entrada';
+};
+</script>
+</body>
+</html>

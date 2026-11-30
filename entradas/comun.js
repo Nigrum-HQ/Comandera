@@ -63,3 +63,14 @@ function guardado(k, v) {
     if (v === null) localStorage.removeItem('ent.' + k); else localStorage.setItem('ent.' + k, v);
   } catch (e) { return null; }
 }
+
+// Carga scripts recién cuando hacen falta (ej. el generador de PDF).
+function cargarScripts(srcs) {
+  return srcs.reduce((p, src) => p.then(() => new Promise((ok, ko) => {
+    if (document.querySelector(`script[data-src="${src}"]`)) return ok();
+    const s = document.createElement('script');
+    s.src = src; s.dataset.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar ' + src));
+    document.head.appendChild(s);
+  })), Promise.resolve());
+}
+const PDF_JS = ['vendor/qrcode.js', 'vendor/jspdf.umd.min.js', 'pdf.js'];
