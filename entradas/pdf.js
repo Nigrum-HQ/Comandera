@@ -29,7 +29,7 @@ const EntradaPDF = (() => {
     const as = e.asistentes || [];
     const medir = new jsPDF({ unit: 'mm' }); medir.setFont('helvetica', 'bold'); medir.setFontSize(25);
     const lineasTit = medir.splitTextToSize(String(e.titulo).toUpperCase(), 86).length;
-    const H = 128 + lineasTit * 9.5 + (e.bajada ? 12 : 0) + as.length * 12.5 + 72;
+    const H = 128 + lineasTit * 9.5 + (e.bajada ? 12 : 0) + as.length * 12.5 + 80;
     const doc = new jsPDF({ unit: 'mm', format: [W, H] });
 
     doc.setFillColor(...NEGRO); doc.rect(0, 0, W, H, 'F');
@@ -86,7 +86,7 @@ const EntradaPDF = (() => {
     y += 5;
 
     // QR
-    const boxH = H - y - 7;
+    const boxH = H - y - 15;
     doc.setFillColor(255, 255, 255); doc.roundedRect(7, y, 86, boxH, 3, 3, 'F');
     const q = qrcode(0, 'M'); q.addData(linkEntrada(e.token)); q.make();
     const n = q.getModuleCount(), lado = 60, cel = lado / n, qx = (W - lado) / 2, qy = y + 6;
@@ -104,6 +104,11 @@ const EntradaPDF = (() => {
       doc.setTextColor(180, 83, 9); doc.setFont('helvetica', 'bold');
       doc.text('Se activa cuando el club confirme el pago', W / 2, ty, { align: 'center' });
     }
+
+    // Leyenda para recuperarla
+    const rec = new URL('recuperar.html', document.baseURI).href.replace(/^https?:\/\//, '');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...GRIS);
+    doc.text(['¿Perdiste tu entrada? Recuperala con tu apellido y DNI en', rec], W / 2, H - 6.5, { align: 'center' });
 
     doc.setProperties({ title: `Entrada ${e.codigo} · ${e.titulo}` });
     return doc;
