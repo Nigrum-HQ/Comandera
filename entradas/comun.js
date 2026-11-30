@@ -3,6 +3,7 @@
 const ENT = {
   supabaseUrl: 'https://yeldyycgkeorrlkxmayz.supabase.co',
   supabaseKey: 'sb_publishable_qa1Jc7v1OzXCX19xRryMNQ_vHSNHibW',
+  mail: false, // envío de la entrada por mail (Resend). Poner true cuando esté cargada RESEND_API_KEY.
 };
 
 async function rpc(fn, args = {}, timeout = 15000) {

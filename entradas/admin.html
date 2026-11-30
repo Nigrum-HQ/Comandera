@@ -241,6 +241,7 @@ function mailLinea(p) {
 
 // Arma el PDF de la compra y lo manda por mail (función ent-mail). tipo: 'pagado' | 'reenviar'.
 async function enviarMail(p, tipo) {
+  if (!ENT.mail) { toast('El envío de mails todavía no está activado.'); return; }
   if (!p.email) { toast('La compra no tiene mail: tocá "cambiar" para cargarlo.'); return; }
   try {
     const s = S.d.settings;
@@ -292,8 +293,8 @@ async function accion(a, id, btn) {
       await cargar();
       if (a === 'pagar') {
         S.filtro = 'pagado'; S.q = String(p.nombre);
-        toast(`${p.codigo} pagada: el QR ya vale. Mandando el mail…`);
-        enviarMail(S.d.pedidos.find(x => x.id === id), 'pagado');
+        toast(`${p.codigo} pagada: el QR ya vale.${ENT.mail ? ' Mandando el mail…' : ''}`);
+        if (ENT.mail) enviarMail(S.d.pedidos.find(x => x.id === id), 'pagado');
       }
       renderPedidos();
     } else if (a === 'wa') {
@@ -307,7 +308,7 @@ async function accion(a, id, btn) {
     } else if (a === 'mail') {
       const m = prompt('Mail de la compra:', p.email || ''); if (m === null) return;
       await api('ent_admin_email', { p_pedido: id, p_email: m.trim() }); await cargar(); renderPedidos();
-      if (confirm('¿Le mandamos la entrada a este mail?')) await enviarMail(S.d.pedidos.find(x => x.id === id), 'reenviar');
+      if (ENT.mail && confirm('¿Le mandamos la entrada a este mail?')) await enviarMail(S.d.pedidos.find(x => x.id === id), 'reenviar');
     } else if (a === 'comprobante') {
       verComprobante(p);
     } else if (a === 'nota') {
@@ -375,7 +376,7 @@ function cargarVenta() {
       } });
       cerrar(); await cargar(); S.filtro = 'pagado'; S.q = ''; renderPedidos();
       const nuevo = S.d.pedidos.find(x => x.num == r.num);
-      if (nuevo && nuevo.email) enviarMail(nuevo, 'reenviar');
+      if (ENT.mail && nuevo && nuevo.email) enviarMail(nuevo, 'reenviar');
       toast(`Compra ${r.codigo} cargada. Mandale la entrada por WhatsApp.`);
     } catch (e) { el('verr').innerHTML = `<div class="err">${esc(e.message)}</div>`; b.disabled = false; }
   };
