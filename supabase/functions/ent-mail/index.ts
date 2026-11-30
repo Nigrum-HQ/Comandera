@@ -7,7 +7,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const BASE = Deno.env.get('ENT_BASE_URL') ?? 'https://sanmiguelrhc.com/entradas/';
-const FROM = Deno.env.get('ENT_MAIL_FROM') ?? 'Entradas SMRHC <entradas@sanmiguelrhc.com>';
+const FROM = Deno.env.get('ENT_MAIL_FROM') ?? 'San Miguel RHC <administracion@sanmiguelrhc.com>';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'apikey, content-type, authorization, x-client-info',
@@ -66,8 +66,9 @@ Deno.serve(async req => {
         <p style="margin:0 0 14px;font-size:24px;font-weight:bold;color:#1d4ed8">${esc(codigo)}</p>
         <table style="width:100%;border-collapse:collapse;font-size:14px">${filas}</table>
         <p style="margin:20px 0"><a href="${link}" style="background:#001392;color:#fff;padding:14px 20px;border-radius:12px;text-decoration:none;font-weight:bold;display:inline-block">Ver mi entrada con QR</a></p>
-        <p style="margin:0;color:#6b7280;font-size:13px">Te adjuntamos la entrada en PDF. En la puerta mostrá el QR (en el celular o impreso) y el DNI de cada persona.
-        Si la perdés, la recuperás en ${esc(new URL('recuperar.html', BASE).href)} con tu apellido y DNI.</p>
+        <p style="margin:0 0 12px;color:#6b7280;font-size:13px">Te adjuntamos la entrada en PDF. En la puerta mostrá el QR (en el celular o impreso) y el DNI de cada persona.</p>
+        <p style="margin:0;padding:12px 14px;background:#f2f2f7;border-radius:10px;font-size:13px">¿Perdiste tu entrada? Recuperala con tu apellido y DNI en
+        <a href="${new URL('recuperar.html', BASE).href}" style="color:#001392;font-weight:bold">${esc(new URL('recuperar.html', BASE).href.replace(/^https?:\/\//, ''))}</a></p>
       </div></div>`;
 
     const attachments: { filename: string; content: string }[] = [];
@@ -78,7 +79,7 @@ Deno.serve(async req => {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: FROM, to: [ped.email],
+        from: FROM, to: [ped.email], reply_to: 'administracion@sanmiguelrhc.com',
         subject: pagado ? `✓ Pago confirmado · Entrada ${codigo} · ${s.titulo}` : `Tu entrada ${codigo} · ${s.titulo}`,
         html, attachments,
       }),

@@ -340,6 +340,7 @@ function render() {
       <div class="share"><button class="btn-sec" id="pdf">Descargar PDF</button><button class="btn-sec" id="copiar">Copiar link</button>${navigator.share ? '<button class="btn-sec" id="compartir">Compartir</button>' : ''}</div>
       <p class="muted" id="mail-estado">${S.mail === 'ok' ? `✉️ Te la mandamos a <b>${esc(S.email.trim())}</b>, con el PDF adjunto.` : S.mail === 'error' ? 'No pudimos mandarte el mail: descargá el PDF o guardá el link.' : 'Mandándote la entrada por mail…'}</p>
       <p class="muted"><b>Guardá este link</b> (o sacale captura a la entrada). Es un solo QR para todo el grupo. Se activa cuando el club confirme tu transferencia: no hace falta que te lo manden, el mismo link se actualiza solo.</p>
+      <p class="muted">¿Perdiste tu entrada? Recuperala en <a href="recuperar.html" style="color:var(--navy);font-weight:600">${esc(new URL('recuperar.html', document.baseURI).href.replace(/^https?:\/\//, ''))}</a> con tu apellido y DNI.</p>
       ${ev.whatsapp ? `<a class="wa" href="https://wa.me/${ev.whatsapp}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Escribir al organizador</a>` : ''}
       </div></main>`);
     $('copiar').onclick = e => {
