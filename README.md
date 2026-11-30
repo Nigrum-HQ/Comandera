@@ -72,6 +72,7 @@ Carpeta [`entradas/`](entradas/): venta de entradas nominales para eventos del c
 | `entradas/` | El público: elige entradas, pone el nombre de cada asistente, transfiere y sube el comprobante |
 | `entradas/admin.html` | Organizador (PIN admin): verifica comprobantes, marca "Pagó", manda los links por WhatsApp, carga ventas a mano, precios y cupo |
 | `entradas/e.html?t=…` | La entrada de la compra: un solo QR con todas las personas y sus DNI (aparece cuando el pago está verificado) |
+| `entradas/recuperar.html` | Portal para recuperar la entrada con apellido + DNI (ver o descargar el PDF) |
 | `entradas/puerta.html` | Control de puerta (PIN puerta): escanea el QR, muestra la lista con los DNI y se marca quién entra |
 
-Un QR por compra; cada persona con nombre y DNI. El cupo se controla en la base (no se puede sobrevender).
+Un QR por compra, entregado al terminar la compra (vale cuando el club marca "Pagó"); se descarga en PDF y se manda por mail (función `supabase/functions/ent-mail`, necesita el secreto `RESEND_API_KEY`). El cupo se controla en la base (no se puede sobrevender).

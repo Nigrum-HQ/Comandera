@@ -142,6 +142,9 @@ tr:last-child td{border-bottom:0}
 <div id="toast" class="toast hidden"></div>
 
 <script src="comun.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="pdf.js"></script>
 <script>
 const ESTADOS = { pendiente: 'Por verificar', pagado: 'Pagado', rechazado: 'Rechazado' };
 const S = { pin: guardado('admin') || '', tab: 'pedidos', filtro: 'pendiente', q: '', d: null, res: null };
@@ -228,6 +231,26 @@ function renderPedidos() {
   view.querySelectorAll('[data-a]').forEach(b => b.onclick = () => accion(b.dataset.a, b.dataset.id, b));
 }
 
+function mailLinea(p) {
+  const m = p.email ? esc(p.email) : '<b style="color:var(--err)">sin mail</b>';
+  const est = p.mail_error ? `<span style="color:var(--err)">⚠ no se pudo mandar (${esc(p.mail_error)})</span>`
+    : p.mail_pagado_at ? `<span class="sent">✓ confirmación enviada ${fechaHora(p.mail_pagado_at)}</span>`
+    : p.mail_compra_at ? `<span class="sent">✓ entrada enviada ${fechaHora(p.mail_compra_at)}</span>` : '<span class="hint">sin enviar</span>';
+  return `<div class="hint">✉️ ${m} · ${est} <button class="lnk" data-a="mail" data-id="${p.id}">cambiar</button></div>`;
+}
+
+// Arma el PDF de la compra y lo manda por mail (función ent-mail). tipo: 'pagado' | 'reenviar'.
+async function enviarMail(p, tipo) {
+  if (!p.email) { toast('La compra no tiene mail: tocá "cambiar" para cargarlo.'); return; }
+  try {
+    const s = S.d.settings;
+    const pdf = await EntradaPDF.base64({ ...s, estado: p.estado, codigo: p.codigo, token: p.token, asistentes: p.entradas });
+    const r = await mandarMail({ tipo, token: p.token, pin: S.pin, pdf });
+    toast(r.ok ? `✉️ Entrada ${p.codigo} enviada a ${p.email}` : `No se pudo mandar el mail: ${r.error || 'error'}`);
+  } catch (e) { toast('No se pudo mandar el mail.'); }
+  await cargar(); if (S.tab === 'pedidos') renderPedidos();
+}
+
 function pedidoCard(p) {
   const wa = waNumero(p.tel);
   const ents = p.entradas.map(e => `<div class="ent"><span class="n">${esc(e.nombre)} <small>· ${esc(e.tipo)} · DNI ${e.dni ? esc(e.dni) : '<b style="color:var(--err)">falta</b>'}</small></span>
@@ -240,9 +263,10 @@ function pedidoCard(p) {
       <span class="grow"></span><button class="btn bad sm" data-a="rechazar" data-id="${p.id}">Rechazar</button>
       <button class="btn sm" data-a="pagar" data-id="${p.id}">✓ Pagó</button>`;
   } else if (p.estado === 'pagado') {
-    acc = `${wa ? `<a class="btn ok sm" data-a="wa" data-id="${p.id}" href="https://wa.me/${wa}?text=${encodeURIComponent(mensajeWA(p))}" target="_blank" rel="noopener">💬 Enviar por WhatsApp</a>` : '<span class="hint">Teléfono inválido: copiá el mensaje</span>'}
+    acc = `<button class="btn sec sm" data-a="reenviar" data-id="${p.id}">✉️ Reenviar mail</button>
+      ${wa ? `<a class="btn sec sm" data-a="wa" data-id="${p.id}" href="https://wa.me/${wa}?text=${encodeURIComponent(mensajeWA(p))}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
       <button class="btn sec sm" data-a="copiar" data-id="${p.id}">Copiar mensaje</button>
-      ${p.enviado_at ? `<span class="sent">✓ Enviado ${fechaHora(p.enviado_at)}</span>` : ''}
+      ${p.enviado_at ? `<span class="sent">✓ WhatsApp ${fechaHora(p.enviado_at)}</span>` : ''}
       <span class="grow"></span>${p.comprobante ? `<button class="lnk" data-a="comprobante" data-id="${p.id}">Comprobante</button>` : ''}
       <button class="lnk" data-a="pendiente" data-id="${p.id}">Deshacer</button>`;
   } else {
@@ -254,6 +278,7 @@ function pedidoCard(p) {
       <div style="text-align:right"><div class="tot">${money(p.total)}</div><span class="pill ${p.estado}"><i></i>${ESTADOS[p.estado]}</span></div></div>
     <div class="ents">${ents}</div>
     ${p.nota ? `<div class="nota">📝 ${esc(p.nota)}</div>` : ''}
+    ${mailLinea(p)}
     <div class="row">${acc}<button class="lnk" data-a="nota" data-id="${p.id}">📝</button></div></div>`;
 }
 
@@ -265,7 +290,11 @@ async function accion(a, id, btn) {
       btn.disabled = true;
       await api('ent_admin_estado', { p_pedido: id, p_estado: a === 'pagar' ? 'pagado' : a === 'rechazar' ? 'rechazado' : 'pendiente' });
       await cargar();
-      if (a === 'pagar') { toast(`${p.codigo} pagada. Mandale la entrada por WhatsApp.`); S.filtro = 'pagado'; S.q = String(p.nombre); }
+      if (a === 'pagar') {
+        S.filtro = 'pagado'; S.q = String(p.nombre);
+        toast(`${p.codigo} pagada: el QR ya vale. Mandando el mail…`);
+        enviarMail(S.d.pedidos.find(x => x.id === id), 'pagado');
+      }
       renderPedidos();
     } else if (a === 'wa') {
       api('ent_admin_enviado', { p_pedido: id }).then(cargar).then(render).catch(() => {}); // el link se abre igual
@@ -273,6 +302,12 @@ async function accion(a, id, btn) {
       await navigator.clipboard.writeText(mensajeWA(p));
       toast('Mensaje copiado. Pegalo en WhatsApp.');
       await api('ent_admin_enviado', { p_pedido: id }); await cargar(); renderPedidos();
+    } else if (a === 'reenviar') {
+      await enviarMail(p, 'reenviar');
+    } else if (a === 'mail') {
+      const m = prompt('Mail de la compra:', p.email || ''); if (m === null) return;
+      await api('ent_admin_email', { p_pedido: id, p_email: m.trim() }); await cargar(); renderPedidos();
+      if (confirm('¿Le mandamos la entrada a este mail?')) await enviarMail(S.d.pedidos.find(x => x.id === id), 'reenviar');
     } else if (a === 'comprobante') {
       verComprobante(p);
     } else if (a === 'nota') {
@@ -319,6 +354,7 @@ function cargarVenta() {
     <p class="hint">Para entradas que se cobran por fuera (efectivo, cortesías). Quedan pagadas y con su link listo.</p>
     <div class="box"><div class="fld"><label for="vn">Quién compra</label><input id="vn" placeholder="Nombre y apellido"></div>
       <div class="fld"><label for="vt">WhatsApp</label><input id="vt" type="tel" inputmode="tel" placeholder="11 5555-5555"></div>
+      <div class="fld"><label for="ve">Mail (le mandamos la entrada)</label><input id="ve" type="email" placeholder="opcional"></div>
       <div class="fld"><span>Entradas</span><div id="filas" style="display:grid;gap:8px">${fila()}</div>
         <button class="lnk" id="mas" type="button" style="justify-self:start">+ Otra entrada</button></div>
       <div class="fld"><label for="vnota">Nota</label><input id="vnota" placeholder="Ej: pagó en efectivo a Juan"></div>
@@ -334,10 +370,12 @@ function cargarVenta() {
     const b = el('vok'); b.disabled = true; el('verr').innerHTML = '';
     try {
       const r = await api('ent_admin_cargar', { p: {
-        nombre: el('vn').value, tel: el('vt').value, nota: el('vnota').value,
+        nombre: el('vn').value, tel: el('vt').value, email: el('ve').value.trim(), nota: el('vnota').value,
         entradas: [...filas.querySelectorAll('.fila')].map(f => ({ nombre: f.querySelector('.fn').value, dni: f.querySelector('.fd').value, tipo_id: f.querySelector('.ft').value })),
       } });
       cerrar(); await cargar(); S.filtro = 'pagado'; S.q = ''; renderPedidos();
+      const nuevo = S.d.pedidos.find(x => x.num == r.num);
+      if (nuevo && nuevo.email) enviarMail(nuevo, 'reenviar');
       toast(`Compra ${r.codigo} cargada. Mandale la entrada por WhatsApp.`);
     } catch (e) { el('verr').innerHTML = `<div class="err">${esc(e.message)}</div>`; b.disabled = false; }
   };
@@ -347,14 +385,14 @@ function renderResumen() {
   const r = S.res;
   if (!r) { view.innerHTML = '<div class="empty">Cargando…</div>'; return; }
   const ps = S.d.pedidos;
-  const sinEnviar = ps.filter(p => p.estado === 'pagado' && !p.enviado_at).length;
+  const sinEnviar = ps.filter(p => p.mail_error).length;
   view.innerHTML = `<div class="stats">
       <div class="stat hi"><small>Entradas pagadas</small><b>${r.pagadas}${r.cupo != null ? ` / ${r.cupo}` : ''}</b></div>
       <div class="stat"><small>Recaudado</small><b>${money(r.recaudado)}</b></div>
       <div class="stat"><small>Por verificar</small><b>${r.pendientes}</b><small>${money(r.a_verificar)}</small></div>
       <div class="stat"><small>Ingresaron</small><b>${r.ingresaron}</b><small>de ${r.pagadas}</small></div>
     </div>
-    ${sinEnviar ? `<div class="err" style="background:var(--warnbg);color:var(--warnfg)">Hay ${sinEnviar} pedido${sinEnviar > 1 ? 's' : ''} pagado${sinEnviar > 1 ? 's' : ''} sin enviar por WhatsApp.</div>` : ''}
+    ${sinEnviar ? `<div class="err" style="background:var(--warnbg);color:var(--warnfg)">Hay ${sinEnviar} compra${sinEnviar > 1 ? 's' : ''} con error al mandar el mail. Buscalas en Pedidos (⚠ en la línea del mail).</div>` : ''}
     <h2>Por tipo</h2>
     <table><thead><tr><th>Tipo</th><th>Pagadas</th><th>Por verificar</th><th>Ingresaron</th></tr></thead>
       <tbody>${r.por_tipo.map(t => `<tr><td>${esc(t.tipo)}</td><td>${t.pagadas}</td><td>${t.pendientes}</td><td>${t.ingresaron}</td></tr>`).join('') || '<tr><td colspan="4">Todavía no hay ventas.</td></tr>'}</tbody></table>

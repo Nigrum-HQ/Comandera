@@ -75,6 +75,12 @@ details[open] summary:before{transform:rotate(90deg)}
 .dp{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:10px;padding:10px 12px;color:#fff}
 .dp div{flex:1;min-width:0}.dp b{display:block}.dp span{color:var(--dim);font-size:.88rem}
 .dp button{padding:9px 14px}
+.est{border-radius:14px;padding:12px 16px;margin-bottom:12px;font-size:.92rem;line-height:1.4;color:#16191f}
+.est b{display:block;font-size:1rem;margin-bottom:2px}
+.est.pend{background:#fff1c8;color:#6b4e00}.est.ok{background:#dcfce7;color:#14532d}
+.sello.rev span{border-color:#d97706;color:#b45309}.sello.rev span small{color:#b45309}
+.dl{background:#fff;color:#0b0b0d;border:0;border-radius:12px;padding:14px;font-weight:600;font-size:1rem;cursor:pointer}
+.dl:disabled{opacity:.6}
 .msg{background:#fff;color:#16191f;border-radius:20px;padding:32px 24px;text-align:center;display:grid;gap:12px;justify-items:center}
 .msg img{width:84px;height:84px;object-fit:contain}
 .msg h2{margin:0;font-size:1.35rem}
@@ -114,7 +120,10 @@ function render(e) {
   document.title = `${e.codigo} · ${e.titulo}`;
   const as = e.asistentes;
   const dentro = as.filter(a => a.ingreso_at).length;
-  app.innerHTML = `<article class="t">
+  const pend = e.estado === 'pendiente';
+  app.innerHTML = `${pend ? `<div class="est pend"><b>⏳ Pago en revisión</b>Tu QR se activa cuando el club confirme la transferencia. Esta página se actualiza sola: no hace falta que te manden nada.</div>`
+      : `<div class="est ok"><b>✓ Pago confirmado</b>Entrada válida. Mostrá el QR en la puerta.</div>`}
+    <article class="t">
     <div class="bar"><i></i><i></i><i></i></div>
     <div class="top">
       <div class="club"><img src="logo.png" alt="Escudo SMRHC"><span>${esc(e.club).toUpperCase()}</span></div>
@@ -134,13 +143,21 @@ function render(e) {
       <div class="qr">${qrSvg(location.origin + location.pathname + '?t=' + e.token)}
         <span class="lbl">Entrada N°</span><span class="code">${esc(e.codigo)}</span>
         <small>${as.length > 1 ? `Válida para ${as.length} personas · presentar DNI` : 'Personal · presentar DNI'}</small>
-        ${dentro === as.length ? `<div class="sello"><span>${as.length > 1 ? 'INGRESARON' : 'INGRESÓ'}<small>${hora(as[as.length - 1].ingreso_at)} hs</small></span></div>` : ''}</div>
+        ${pend ? '<div class="sello rev"><span>EN REVISIÓN<small>todavía no válida</small></span></div>' : ''}
+        ${!pend && dentro === as.length ? `<div class="sello"><span>${as.length > 1 ? 'INGRESARON' : 'INGRESÓ'}<small>${hora(as[as.length - 1].ingreso_at)} hs</small></span></div>` : ''}</div>
+      <button class="dl" id="dl">⬇ Descargar PDF</button>
       <details id="door"><summary>Control de puerta</summary>
         <div class="door" id="door-in"><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN de puerta" value="${esc(guardado('pin') || '')}">
         <button id="abrir">Controlar esta entrada</button><div id="res"></div></div></details>
     </div></article>
-    <p class="tip">Guardá este link o sacale captura de pantalla. En la puerta mostrá el código QR y el DNI de cada persona.</p>`;
+    <p class="tip">Guardá este link, descargá el PDF o sacale captura. Si la perdés, la recuperás en <a href="recuperar.html">recuperar entrada</a> con tu apellido y DNI. En la puerta mostrá el código QR y el DNI de cada persona.</p>`;
   document.getElementById('abrir').onclick = () => puerta();
+  document.getElementById('dl').onclick = async ev => {
+    const b = ev.target; b.disabled = true; b.textContent = 'Generando…';
+    try { await cargarScripts(PDF_JS); await EntradaPDF.descargar(e); }
+    catch (err) { alert('No se pudo generar el PDF. Probá de nuevo.'); }
+    b.disabled = false; b.textContent = '⬇ Descargar PDF';
+  };
 }
 
 // Control de puerta desde la misma entrada: lista de personas y quién entra.
@@ -177,15 +194,18 @@ function refrescarSello(as) {
   });
 }
 
+let estado = '';
 async function cargar() {
-  if (!/^[0-9a-f]{32}$/i.test(token)) return mensaje('Link incompleto', 'Revisá que hayas abierto el link completo que te mandaron por WhatsApp.');
+  if (!/^[0-9a-f]{32}$/i.test(token)) return mensaje('Link incompleto', 'Revisá que hayas abierto el link completo.');
   try {
     const e = await rpc('ent_entrada', { p_token: token });
-    const nombres = e.asistentes.map(a => esc(a.nombre)).join(', ');
-    if (e.estado === 'pendiente') return mensaje('Pago en revisión', `Tu compra ${esc(e.codigo)} (${nombres}) está reservada. Cuando el club confirme la transferencia, este link va a mostrar el código QR.`, e.whatsapp);
     if (e.estado === 'rechazado') return mensaje('Entrada no válida', 'El pago de esta compra no se pudo confirmar. Escribile al organizador.', e.whatsapp);
-    render(e);
+    const abierto = document.getElementById('door') && document.getElementById('door').open;
+    if (e.estado !== estado) { estado = e.estado; render(e); }
+    if (e.estado === 'pendiente') setTimeout(cargar, 20000); // se activa sola cuando el club marca "Pagó"
+    else if (abierto) document.getElementById('door').open = true;
   } catch (err) {
+    if (estado) { setTimeout(cargar, 20000); return; } // ya se ve la entrada: reintenta en silencio
     mensaje(err.offline ? 'Sin conexión' : 'No encontramos la entrada', esc(err.message));
   }
 }

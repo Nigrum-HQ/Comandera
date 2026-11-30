@@ -142,6 +142,11 @@ h2.sec{margin:8px 0 0;font-size:.72rem;font-weight:500;letter-spacing:.06em;text
 .status i{width:7px;height:7px;border-radius:50%;background:#e0a100}
 .order .cartrows{display:grid;gap:6px;text-align:left;margin-top:4px}
 .wa{display:block;width:100%;padding:16px;border-radius:14px;background:var(--ok);color:#fff;font-weight:600;font-size:1rem;text-decoration:none;text-align:center}
+.big-cta{display:block;width:100%;text-align:center;text-decoration:none;padding:16px;font-size:1.05rem}
+.share{display:flex;gap:10px;width:100%}
+.btn-sec{flex:1;border:1px solid var(--line);background:#fff;border-radius:12px;padding:12px;font-weight:600;color:var(--navy)}
+.mias{background:#eef0fb;border-radius:14px;padding:12px 16px;display:grid;gap:6px}
+.mias b{font-size:.9rem}.mias a{color:var(--navy);font-weight:600;text-decoration:none}
 .muted{color:var(--muted);font-size:.9rem;line-height:1.45;margin:0}
 </style>
 </head>
@@ -174,7 +179,7 @@ function asistentes() {
   return out;
 }
 const datosOk = () => S.nombre.trim().length >= 3 && S.tel.replace(/\D/g, '').length >= 8
-  && (!S.email || /^\S+@\S+\.\S+$/.test(S.email))
+  && /^\S+@\S+\.\S+$/.test(S.email.trim())
   && asistentes().every(a => a.nombre.trim().length >= 3 && dniOk(a.dni));
 const dniOk = d => /^\d{6,9}$/.test(String(d || '').replace(/\D/g, ''));
 
@@ -210,6 +215,12 @@ function shell(inner, foot = '', white = false) {
 const footer = (label, enabled, big = false, lbl = 'Total', amount = total()) =>
   `<div class="foot${big ? ' big' : ''}"><div class="tot"><small>${lbl}</small><b>${money(amount)}</b></div><button class="cta" id="next" ${enabled ? '' : 'disabled'}>${label}</button></div>`;
 
+function misCompras() {
+  let cs = [];
+  try { cs = JSON.parse(guardado('compras') || '[]'); } catch (e) { /* nada */ }
+  return cs.length ? `<div class="mias"><b>Tus entradas</b>${cs.map(c => `<a href="${esc(linkEntrada(c.token))}">Ver ${esc(c.codigo)} →</a>`).join('')}</div>` : '';
+}
+
 function eventoCard(ev) {
   return `<div class="ev"><div class="bar"><i></i><i></i><i></i></div><div class="in">
     <div class="club"><img src="logo.png" alt="Escudo SMRHC"><span>${esc(ev.club).toUpperCase()}</span></div>
@@ -239,6 +250,8 @@ function render() {
         : agotado ? '<div class="aviso">Se agotaron las entradas.</div>'
         : ev.quedan != null && ev.quedan <= 30 ? `<div class="aviso">Quedan ${ev.quedan} entradas.</div>` : ''}
       <p class="note">Recibís un solo código QR para todo tu grupo. En la puerta se controla el DNI de cada persona.</p>
+      ${misCompras()}
+      <a class="note" href="recuperar.html" style="color:var(--navy);font-weight:600">¿Ya compraste y no encontrás tu entrada? Recuperala acá →</a>
       </main>`, abierto ? footer('Comprar entradas', true, false, 'Desde', desde) : '', true);
     if (abierto) $('next').onclick = () => {
       if (!cant()) { const t = hay[0]; S.qty[t.id] = 1; }
@@ -265,7 +278,7 @@ function render() {
       <div class="fld"><label for="nombre">Nombre y apellido</label><input id="nombre" autocomplete="name" value="${esc(S.nombre)}"></div>
       <div class="fld"><label for="dni">DNI</label><input id="dni" inputmode="numeric" value="${esc(S.dni)}"></div>
       <div class="fld"><label for="tel">WhatsApp</label><input id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="11 5555-5555" value="${esc(S.tel)}"></div>
-      <div class="fld"><label for="email">Email (opcional)</label><input id="email" type="email" autocomplete="email" value="${esc(S.email)}"></div>
+      <div class="fld"><label for="email">Email (te mandamos la entrada)</label><input id="email" type="email" autocomplete="email" value="${esc(S.email)}"></div>
       <div class="fld"><label for="vinculo">¿Sos socio o familiar de jugador?</label><select id="vinculo"><option value="">Elegí una opción</option>${VINCULOS.map(o => `<option ${S.vinculo === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
       <h2 class="sec">${as.length > 1 ? 'Quiénes van' : 'Quién va'}</h2>
       ${as.map((a, i) => `<div class="asis"><div class="h">Entrada ${i + 1}<span>${esc(a.tipo.nombre)}</span></div>
@@ -315,16 +328,32 @@ function render() {
     $('next').onclick = enviar;
   } else {
     const ev = S.ev;
-    const msg = `Hola! Hice la compra ${S.codigo} de entradas para ${ev.titulo} a nombre de ${S.nombre.trim()}, total ${money(S.total)}.`;
+    const link = linkEntrada(S.token);
+    const msg = `Hola! Hice la compra ${S.codigo} de entradas para ${ev.titulo} a nombre de ${S.nombre.trim()}, total ${money(S.total)}. Mi entrada: ${link}`;
     shell(`<main><div class="done">
       <div class="tick"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
-      <h1>Compra enviada</h1>
+      <h1>¡Listo! Ya tenés tu entrada</h1>
       <div class="order"><span class="muted" style="font-size:.85rem">Tu número de compra</span><span class="id">${esc(S.codigo)}</span><span class="status"><i></i>Pago en revisión</span>
         <div class="cartrows">${S.enviadas.map(a => `<div class="row"><span>${esc(a.nombre)} · ${esc(a.tipo)}</span><span>${money(a.precio)}</span></div>`).join('')}
         <div class="row"><b>Total</b><b>${money(S.total)}</b></div></div></div>
-      <p class="muted">Cuando el club confirme la transferencia, te mandamos por WhatsApp el link con el código QR. Es uno solo para todo el grupo: en la puerta lo escanean y controlan el DNI de cada persona.</p>
+      <a class="cta big-cta" href="${esc(link)}">Ver mi entrada con QR</a>
+      <div class="share"><button class="btn-sec" id="pdf">Descargar PDF</button><button class="btn-sec" id="copiar">Copiar link</button>${navigator.share ? '<button class="btn-sec" id="compartir">Compartir</button>' : ''}</div>
+      <p class="muted" id="mail-estado">${S.mail === 'ok' ? `✉️ Te la mandamos a <b>${esc(S.email.trim())}</b>, con el PDF adjunto.` : S.mail === 'error' ? 'No pudimos mandarte el mail: descargá el PDF o guardá el link.' : 'Mandándote la entrada por mail…'}</p>
+      <p class="muted"><b>Guardá este link</b> (o sacale captura a la entrada). Es un solo QR para todo el grupo. Se activa cuando el club confirme tu transferencia: no hace falta que te lo manden, el mismo link se actualiza solo.</p>
       ${ev.whatsapp ? `<a class="wa" href="https://wa.me/${ev.whatsapp}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Escribir al organizador</a>` : ''}
       </div></main>`);
+    $('copiar').onclick = e => {
+      const b = e.target, done = () => { b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar link', 1400); };
+      try { navigator.clipboard.writeText(link).then(done, done); } catch (err) { done(); }
+    };
+    $('pdf').onclick = async e => {
+      const b = e.target; b.disabled = true; b.textContent = 'Generando…';
+      try { await cargarScripts(PDF_JS); await EntradaPDF.descargar(await rpc('ent_entrada', { p_token: S.token })); }
+      catch (err) { alert('No se pudo generar el PDF. Probá de nuevo.'); }
+      b.disabled = false; b.textContent = 'Descargar PDF';
+    };
+    const sh = $('compartir');
+    if (sh) sh.onclick = () => navigator.share({ title: `Entrada ${S.codigo} · ${ev.titulo}`, url: link }).catch(() => {});
   }
 }
 
@@ -349,6 +378,21 @@ async function prepararArchivo(f) {
   return { type, data: await leer(f) };
 }
 
+// Después de comprar: arma el PDF y lo manda por mail (sin frenar la pantalla).
+async function entregar() {
+  S.mail = '';
+  try {
+    await cargarScripts(PDF_JS);
+    const e = await rpc('ent_entrada', { p_token: S.token });
+    const r = await mandarMail({ tipo: 'compra', token: S.token, pdf: await EntradaPDF.base64(e) });
+    S.mail = r && r.ok ? 'ok' : 'error';
+  } catch (err) { S.mail = 'error'; }
+  const el = cur().querySelector('#mail-estado');
+  if (el && S.step === 4) el.innerHTML = S.mail === 'ok'
+    ? `✉️ Te la mandamos a <b>${esc(S.email.trim())}</b>, con el PDF adjunto.`
+    : 'No pudimos mandarte el mail: descargá el PDF o guardá el link.';
+}
+
 async function enviar() {
   S.sending = true; S.sendErr = ''; render();
   try {
@@ -359,8 +403,11 @@ async function enviar() {
       entradas: as.map(a => ({ tipo_id: a.tipo.id, nombre: a.nombre, dni: a.dni })), file,
     } }, 60000);
     S.num = r.num; S.codigo = r.codigo; S.total = r.total;
+    S.token = r.token;
+    try { const prev = JSON.parse(guardado('compras') || '[]'); guardado('compras', JSON.stringify([{ codigo: r.codigo, token: r.token }, ...prev].slice(0, 5))); } catch (err) { /* sin almacenamiento */ }
     S.enviadas = as.map(a => ({ nombre: a.nombre.trim(), tipo: a.tipo.nombre, precio: a.tipo.precio }));
     S.sending = false; go(4);
+    entregar();
   } catch (e) {
     S.sending = false;
     S.sendErr = e.message || 'No se pudo enviar. Revisá tu conexión e intentá de nuevo.';
