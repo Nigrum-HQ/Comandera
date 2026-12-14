@@ -85,6 +85,8 @@ html,body{overflow-x:hidden}
 .stat small{display:block;color:var(--muted);font-size:.8rem}
 .stat b{display:block;font-size:1.6rem;font-variant-numeric:tabular-nums;margin-top:2px}
 .stat.hi{background:var(--navy);color:#fff}.stat.hi small{color:#c7cdf5}
+.stat.total b{font-size:2.6rem}.stat.total small b.inline{display:inline;font-size:inherit;color:#fff}
+tfoot th{color:var(--ink);font-size:.92rem;font-weight:700}
 table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:.92rem}
 th,td{padding:10px 12px;text-align:right;border-bottom:1px solid #eef0f3}
 th:first-child,td:first-child{text-align:left}
@@ -387,16 +389,19 @@ function renderResumen() {
   if (!r) { view.innerHTML = '<div class="empty">Cargando…</div>'; return; }
   const ps = S.d.pedidos;
   const sinEnviar = ps.filter(p => p.mail_error).length;
-  view.innerHTML = `<div class="stats">
-      <div class="stat hi"><small>Entradas pagadas</small><b>${r.pagadas}${r.cupo != null ? ` / ${r.cupo}` : ''}</b></div>
+  const total = r.pagadas + r.pendientes;
+  view.innerHTML = `<div class="stat hi total"><small>Personas que van al evento</small><b>${r.pagadas}</b>
+      <small>confirmadas (pago verificado)${r.pendientes ? ` · ${r.pendientes} más con pago por verificar → <b class="inline">${total} en total</b>` : ''}${r.cupo != null ? ` · cupo ${r.cupo}` : ''}</small></div>
+    <div class="stats">
       <div class="stat"><small>Recaudado</small><b>${money(r.recaudado)}</b></div>
-      <div class="stat"><small>Por verificar</small><b>${r.pendientes}</b><small>${money(r.a_verificar)}</small></div>
+      <div class="stat"><small>Personas por verificar</small><b>${r.pendientes}</b><small>${money(r.a_verificar)}</small></div>
       <div class="stat"><small>Ingresaron</small><b>${r.ingresaron}</b><small>de ${r.pagadas}</small></div>
     </div>
     ${sinEnviar ? `<div class="err" style="background:var(--warnbg);color:var(--warnfg)">Hay ${sinEnviar} compra${sinEnviar > 1 ? 's' : ''} con error al mandar el mail. Buscalas en Pedidos (⚠ en la línea del mail).</div>` : ''}
     <h2>Por tipo</h2>
     <table><thead><tr><th>Tipo</th><th>Pagadas</th><th>Por verificar</th><th>Ingresaron</th></tr></thead>
-      <tbody>${r.por_tipo.map(t => `<tr><td>${esc(t.tipo)}</td><td>${t.pagadas}</td><td>${t.pendientes}</td><td>${t.ingresaron}</td></tr>`).join('') || '<tr><td colspan="4">Todavía no hay ventas.</td></tr>'}</tbody></table>
+      <tbody>${r.por_tipo.map(t => `<tr><td>${esc(t.tipo)}</td><td>${t.pagadas}</td><td>${t.pendientes}</td><td>${t.ingresaron}</td></tr>`).join('') || '<tr><td colspan="4">Todavía no hay ventas.</td></tr>'}</tbody>
+      ${r.por_tipo.length ? `<tfoot><tr><th>Total personas</th><th>${r.pagadas}</th><th>${r.pendientes}</th><th>${r.ingresaron}</th></tr></tfoot>` : ''}</table>
     <button id="csv" class="btn sec">⬇️ Bajar lista de asistentes (Excel)</button>
     <button id="refresh" class="btn sec">↻ Actualizar</button>`;
   el('csv').onclick = bajarCSV;
