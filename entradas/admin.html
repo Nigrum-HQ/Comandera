@@ -225,11 +225,13 @@ function renderPedidos() {
     <div class="row"><div class="chips grow">${[['pendiente', `Por verificar (${n('pendiente')})`], ['pagado', `Pagados (${n('pagado')})`], ['rechazado', `Rechazados (${n('rechazado')})`], ['todos', `Todos (${ps.length})`]]
       .map(([k, t]) => `<button data-f="${k}" aria-pressed="${S.filtro === k}">${t}</button>`).join('')}</div></div>
     <div class="row"><input id="q" class="search grow" type="search" placeholder="Buscar nombre, teléfono o SMR-…" value="${esc(S.q)}"><button id="nueva" class="btn">+ Cargar</button></div>
+    <button id="proto" class="btn sec">🎟️ Entradas de protocolo</button>
     ${lista.length ? lista.map(pedidoCard).join('') : `<div class="empty">${S.filtro === 'pendiente' && !q ? 'No hay pagos para verificar.' : 'No hay pedidos.'}</div>`}`;
   view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.filtro = b.dataset.f; renderPedidos(); });
   const qi = el('q');
   qi.oninput = () => { S.q = qi.value; const pos = qi.selectionStart; renderPedidos(); const n2 = el('q'); n2.focus(); n2.setSelectionRange(pos, pos); };
-  el('nueva').onclick = cargarVenta;
+  el('nueva').onclick = () => cargarVenta(false);
+  el('proto').onclick = () => cargarVenta(true);
   view.querySelectorAll('[data-a]').forEach(b => b.onclick = () => accion(b.dataset.a, b.dataset.id, b));
 }
 
@@ -266,9 +268,8 @@ function pedidoCard(p) {
       <span class="grow"></span><button class="btn bad sm" data-a="rechazar" data-id="${p.id}">Rechazar</button>
       <button class="btn sm" data-a="pagar" data-id="${p.id}">✓ Pagó</button>`;
   } else if (p.estado === 'pagado') {
-    acc = `<button class="btn sec sm" data-a="reenviar" data-id="${p.id}">✉️ Reenviar mail</button>
-      ${wa ? `<a class="btn sec sm" data-a="wa" data-id="${p.id}" href="https://wa.me/${wa}?text=${encodeURIComponent(mensajeWA(p))}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
-      <button class="btn sec sm" data-a="copiar" data-id="${p.id}">Copiar mensaje</button>
+    acc = `<button class="btn ok sm" data-a="lista" data-id="${p.id}">📤 Mandar entrada</button>
+      ${ENT.mail ? `<button class="btn sec sm" data-a="reenviar" data-id="${p.id}">✉️ Reenviar mail</button>` : ''}
       ${p.enviado_at ? `<span class="sent">✓ WhatsApp ${fechaHora(p.enviado_at)}</span>` : ''}
       <span class="grow"></span>${p.comprobante ? `<button class="lnk" data-a="comprobante" data-id="${p.id}">Comprobante</button>` : ''}
       <button class="lnk" data-a="pendiente" data-id="${p.id}">Deshacer</button>`;
@@ -281,7 +282,7 @@ function pedidoCard(p) {
       <div style="text-align:right"><div class="tot">${money(p.total)}</div><span class="pill ${p.estado}"><i></i>${ESTADOS[p.estado]}</span></div></div>
     <div class="ents">${ents}</div>
     ${p.nota ? `<div class="nota">📝 ${esc(p.nota)}</div>` : ''}
-    ${mailLinea(p)}
+    ${ENT.mail ? mailLinea(p) : ''}
     <div class="row">${acc}<button class="lnk" data-a="nota" data-id="${p.id}">📝</button></div></div>`;
 }
 
@@ -305,6 +306,8 @@ async function accion(a, id, btn) {
       await navigator.clipboard.writeText(mensajeWA(p));
       toast('Mensaje copiado. Pegalo en WhatsApp.');
       await api('ent_admin_enviado', { p_pedido: id }); await cargar(); renderPedidos();
+    } else if (a === 'lista') {
+      entradaLista(p);
     } else if (a === 'reenviar') {
       await enviarMail(p, 'reenviar');
     } else if (a === 'mail') {
@@ -347,20 +350,45 @@ async function verComprobante(p) {
   } catch (e) { el('sheet').querySelector('.comp').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
-function cargarVenta() {
+// Después de cargar: la entrada lista para mandar (link, PDF, WhatsApp).
+function entradaLista(p) {
+  const link = linkEntrada(p.token), wa = waNumero(p.tel);
+  abrir(`<div class="sh"><b>✓ Entrada ${esc(p.codigo)} lista</b><button class="x" aria-label="Cerrar">✕</button></div>
+    <p class="hint">El QR ya es válido. ${p.entradas.length > 1 ? `Vale para ${p.entradas.length} personas: ` : ''}${p.entradas.map(e => esc(e.nombre)).join(', ')}.</p>
+    <div class="box">
+      ${wa ? `<a class="btn ok" id="el-wa" href="https://wa.me/${wa}?text=${encodeURIComponent(mensajeWA(p))}" target="_blank" rel="noopener">💬 Mandar por WhatsApp</a>` : ''}
+      <button class="btn sec" id="el-copiar">📋 Copiar mensaje con el link</button>
+      <button class="btn sec" id="el-pdf">⬇️ Descargar PDF</button>
+      <a class="btn sec" href="${esc(link)}" target="_blank" rel="noopener">Ver la entrada (QR)</a>
+    </div>`);
+  const marcar = () => api('ent_admin_enviado', { p_pedido: p.id }).then(cargar).then(() => S.tab === 'pedidos' && renderPedidos()).catch(() => {});
+  if (el('el-wa')) el('el-wa').onclick = marcar;
+  el('el-copiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(mensajeWA(p)); toast('Mensaje copiado. Pegalo en WhatsApp o donde quieras.'); marcar(); }
+    catch (e) { prompt('Copiá el mensaje:', mensajeWA(p)); }
+  };
+  el('el-pdf').onclick = async () => {
+    try { await EntradaPDF.descargar({ ...S.d.settings, estado: 'pagado', codigo: p.codigo, token: p.token, asistentes: p.entradas }); }
+    catch (e) { toast('No se pudo generar el PDF.'); }
+  };
+}
+
+function cargarVenta(protocolo) {
   const tipos = S.d.tipos;
+  const proto = tipos.find(t => !t.publico);
+  if (protocolo && !proto) { toast('Creá un tipo de entrada que no se venda al público en Ajustes (ej. Protocolo).'); return; }
   if (!tipos.length) { toast('Primero cargá un tipo de entrada en Ajustes.'); return; }
   const fila = () => `<div class="two fila" style="grid-template-columns:1.4fr .9fr 1fr auto"><input placeholder="Nombre y apellido" class="fn" style="border:1px solid var(--line);border-radius:10px;padding:11px 12px;min-width:0"><input placeholder="DNI" inputmode="numeric" class="fd" style="border:1px solid var(--line);border-radius:10px;padding:11px 8px;min-width:0">
-    <select class="ft" style="border:1px solid var(--line);border-radius:10px;padding:11px 8px;background:#fff">${tipos.map(t => `<option value="${t.id}">${esc(t.nombre)} · ${money(t.precio)}</option>`).join('')}</select>
+    <select class="ft" style="border:1px solid var(--line);border-radius:10px;padding:11px 8px;background:#fff">${tipos.map(t => `<option value="${t.id}" ${protocolo && proto && t.id === proto.id ? 'selected' : ''}>${esc(t.nombre)} · ${t.precio ? money(t.precio) : 'sin costo'}${t.publico ? '' : ' (no público)'}</option>`).join('')}</select>
     <button class="x quitar" type="button" aria-label="Quitar">✕</button></div>`;
-  abrir(`<div class="sh"><b>Cargar venta</b><button class="x" aria-label="Cerrar">✕</button></div>
-    <p class="hint">Para entradas que se cobran por fuera (efectivo, cortesías). Quedan pagadas y con su link listo.</p>
-    <div class="box"><div class="fld"><label for="vn">Quién compra</label><input id="vn" placeholder="Nombre y apellido"></div>
+  abrir(`<div class="sh"><b>${protocolo ? 'Entradas de protocolo' : 'Cargar venta'}</b><button class="x" aria-label="Cerrar">✕</button></div>
+    <p class="hint">${protocolo ? 'Invitaciones del club: sin costo, el QR vale desde ya. Poné a quién va dirigida y el nombre y DNI de cada invitado.' : 'Para entradas que se cobran por fuera (efectivo, cortesías). Quedan pagadas y el QR vale desde ya.'}</p>
+    <div class="box"><div class="fld"><label for="vn">${protocolo ? 'A quién se la mandamos' : 'Quién compra'}</label><input id="vn" placeholder="Nombre y apellido"></div>
       <div class="fld"><label for="vt">WhatsApp</label><input id="vt" type="tel" inputmode="tel" placeholder="11 5555-5555"></div>
       <div class="fld"><label for="ve">Mail (le mandamos la entrada)</label><input id="ve" type="email" placeholder="opcional"></div>
       <div class="fld"><span>Entradas</span><div id="filas" style="display:grid;gap:8px">${fila()}</div>
         <button class="lnk" id="mas" type="button" style="justify-self:start">+ Otra entrada</button></div>
-      <div class="fld"><label for="vnota">Nota</label><input id="vnota" placeholder="Ej: pagó en efectivo a Juan"></div>
+      <div class="fld"><label for="vnota">Nota</label><input id="vnota" placeholder="${protocolo ? 'Ej: Intendencia, sponsor, árbitros' : 'Ej: pagó en efectivo a Juan'}" value="${protocolo ? 'Protocolo' : ''}"></div>
       <div id="verr"></div>
       <button class="btn" id="vok">Guardar</button></div>`);
   const filas = el('filas');
@@ -376,10 +404,10 @@ function cargarVenta() {
         nombre: el('vn').value, tel: el('vt').value, email: el('ve').value.trim(), nota: el('vnota').value,
         entradas: [...filas.querySelectorAll('.fila')].map(f => ({ nombre: f.querySelector('.fn').value, dni: f.querySelector('.fd').value, tipo_id: f.querySelector('.ft').value })),
       } });
-      cerrar(); await cargar(); S.filtro = 'pagado'; S.q = ''; renderPedidos();
+      await cargar(); S.filtro = 'pagado'; S.q = ''; renderPedidos();
       const nuevo = S.d.pedidos.find(x => x.num == r.num);
       if (ENT.mail && nuevo && nuevo.email) enviarMail(nuevo, 'reenviar');
-      toast(`Compra ${r.codigo} cargada. Mandale la entrada por WhatsApp.`);
+      if (nuevo) entradaLista(nuevo); else cerrar();
     } catch (e) { el('verr').innerHTML = `<div class="err">${esc(e.message)}</div>`; b.disabled = false; }
   };
 }
@@ -434,7 +462,8 @@ function renderAjustes() {
         <div class="fld"><span>Precio</span><input class="t-precio" inputmode="numeric" value="${t.precio}"></div>
         <div class="fld"><span>Cupo</span><input class="t-cupo" inputmode="numeric" placeholder="—" value="${t.cupo ?? ''}"></div>
         <button class="x t-quitar" aria-label="Quitar ${esc(t.nombre)}">✕</button>
-        <div class="fld det"><span>Aclaración (opcional)</span><input class="t-detalle" placeholder="Ej: hasta 12 años" value="${esc(t.detalle)}"></div></div>`).join('')}
+        <div class="fld det"><span>Aclaración (opcional)</span><input class="t-detalle" placeholder="Ej: hasta 12 años" value="${esc(t.detalle)}"></div>
+        <label class="check det"><input type="checkbox" class="t-publico" ${t.publico ? 'checked' : ''}> Se vende al público (sin tildar: solo protocolo desde el panel)</label></div>`).join('')}
       <button class="lnk" id="t-nuevo" style="justify-self:start">+ Agregar tipo de entrada</button>
       ${f('cupo', 'Cupo total del evento (vacío = sin límite)', 'inputmode="numeric" placeholder="Sin límite"')}</div>
     <h2>Transferencia</h2>
@@ -467,7 +496,7 @@ function renderAjustes() {
     try {
       for (const t of view.querySelectorAll('.tipo')) {
         await api('ent_admin_tipo', { p: { id: t.dataset.id, nombre: t.querySelector('.t-nombre').value, detalle: t.querySelector('.t-detalle').value,
-          precio: Number(num(t.querySelector('.t-precio').value) || 0), cupo: num(t.querySelector('.t-cupo').value) } });
+          precio: Number(num(t.querySelector('.t-precio').value) || 0), cupo: num(t.querySelector('.t-cupo').value), publico: t.querySelector('.t-publico').checked } });
       }
       const p = {};
       ['titulo', 'bajada', 'fecha', 'hora', 'lugar', 'vestimenta', 'club', 'prefijo', 'alias', 'cbu', 'titular', 'whatsapp', 'pin_admin', 'pin_puerta']
