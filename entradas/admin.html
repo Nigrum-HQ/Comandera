@@ -193,6 +193,7 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = async () => {
 
 async function cargar() {
   S.d = await api('ent_admin_datos');
+  if (S.d.settings.url_publica) ENT.base = S.d.settings.url_publica; // links y QR siempre con la dirección del club
   el('ev-name').textContent = S.d.settings.titulo + ' · ' + S.d.settings.fecha;
 }
 
@@ -450,7 +451,7 @@ function bajarCSV() {
 
 function renderAjustes() {
   const s = S.d.settings;
-  const publico = new URL('./', document.baseURI).href.replace(/\/$/, '');
+  const publico = String(S.d.settings.url_publica || new URL('./', document.baseURI).href).replace(/\/$/, '');
   const f = (k, l, extra = '') => `<div class="fld"><label for="s-${k}">${l}</label><input id="s-${k}" value="${esc(s[k] ?? '')}" ${extra}></div>`;
   view.innerHTML = `
     <h2>Link para vender</h2>
@@ -472,6 +473,9 @@ function renderAjustes() {
     <h2>Evento</h2>
     <div class="box">${f('titulo', 'Nombre')}${f('bajada', 'Bajada')}<div class="two">${f('fecha', 'Fecha')}${f('hora', 'Horario')}</div>
       <div class="two">${f('lugar', 'Lugar')}${f('vestimenta', 'Vestimenta')}</div>${f('club', 'Club')}${f('prefijo', 'Prefijo del número de entrada', 'maxlength="6"')}</div>
+    <h2>Dirección de las entradas</h2>
+    <div class="box">${f('url_publica', 'Dirección pública (los links y QR que manda el panel usan esta)', 'inputmode="url" placeholder="https://sanmiguelrhc.com/entradas/"')}
+      <p class="hint">Así los links salen con la dirección del club aunque abras el panel desde otro lado.</p></div>
     <h2>PINs</h2>
     <div class="box"><div class="two">${f('pin_admin', 'Admin (este panel)', 'inputmode="numeric"')}${f('pin_puerta', 'Puerta (solo escanear)', 'inputmode="numeric"')}</div>
       <p class="hint">Con el PIN de puerta solo se pueden controlar entradas en <b>puerta.html</b>: no ve plata ni datos de los compradores.</p></div>
@@ -499,7 +503,7 @@ function renderAjustes() {
           precio: Number(num(t.querySelector('.t-precio').value) || 0), cupo: num(t.querySelector('.t-cupo').value), publico: t.querySelector('.t-publico').checked } });
       }
       const p = {};
-      ['titulo', 'bajada', 'fecha', 'hora', 'lugar', 'vestimenta', 'club', 'prefijo', 'alias', 'cbu', 'titular', 'whatsapp', 'pin_admin', 'pin_puerta']
+      ['titulo', 'bajada', 'fecha', 'hora', 'lugar', 'vestimenta', 'club', 'prefijo', 'alias', 'cbu', 'titular', 'whatsapp', 'pin_admin', 'pin_puerta', 'url_publica']
         .forEach(k => p[k] = el('s-' + k).value.trim());
       p.cupo = num(el('s-cupo').value);
       await api('ent_admin_guardar', { p });

@@ -40,7 +40,8 @@ const hora = iso => new Date(iso).toLocaleTimeString('es-AR', { ...TZ, hour: '2-
 const fechaHora = iso => new Date(iso).toLocaleString('es-AR', { ...TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 // Link personal de cada entrada (el mismo que va dentro del QR).
-const linkEntrada = token => new URL('e.html?t=' + token, document.baseURI).href;
+// ENT.base: dirección pública de las entradas (el panel la toma de Ajustes); si no, la de esta página.
+const linkEntrada = token => new URL('e.html?t=' + token, ENT.base || document.baseURI).href;
 
 // Teléfono argentino → número para wa.me (549 + área + número, sin 0 ni 15).
 function waNumero(tel) {
