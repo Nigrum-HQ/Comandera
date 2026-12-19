@@ -24,6 +24,8 @@ const EVENTOS = {
     comandas: false, // en la barra no hace falta un ticket por sector
   },
 };
+// Cena de Fin de Año: la misma barra de Halloween (misma base hw_ y usuarios), sin la estética de Halloween.
+EVENTOS.cena = { ...EVENTOS.halloween, theme: '', manifest: '' };
 (() => {
   const ev = new URLSearchParams(location.search).get('evento');
   if (!EVENTOS[ev]) return;
